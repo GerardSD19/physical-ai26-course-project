@@ -410,3 +410,30 @@ class CupStackingStateMachine(StateMachineBase):
     @property
     def step_count(self) -> int:
         return self._step_count
+
+
+# ---------------------------------------------------------------------------
+# Group 1: strict success filter
+# ---------------------------------------------------------------------------
+# The base state machine saves an episode when the blue cup is within +-5 cm of the pink cup in x and y,
+# with no height check. The evaluation (eval/cup_stacking_eval.py) requires +-2 cm in x and y and the blue
+# cup 8-10 cm above the pink cup. Demonstrations that pass the loose check but not the evaluation's teach
+# the policy imprecise placements, so this variant saves only episodes that the evaluation would count.
+# Selected in scripts/datagen/generate.py with the environment variable G1_STRICT_SUCCESS=1.
+_STRICT_XY_TOLERANCE = 0.02
+_STRICT_Z_RANGE = (0.08, 0.10)
+
+
+class CupStackingStrictStateMachine(CupStackingStateMachine):
+    """Cup-stacking state machine whose success check equals the evaluation's success term."""
+
+    def success_mask(self, env) -> torch.Tensor:
+        offset = env.scene[_BLUE_CUP_NAME].data.root_pos_w - env.scene[_PINK_CUP_NAME].data.root_pos_w
+        done = torch.all(torch.abs(offset[:, :2]) <= _STRICT_XY_TOLERANCE, dim=1)
+        done = torch.logical_and(done, offset[:, 2] >= _STRICT_Z_RANGE[0])
+        done = torch.logical_and(done, offset[:, 2] <= _STRICT_Z_RANGE[1])
+        loose = super().success_mask(env)
+        rejected = int(torch.logical_and(loose, ~done).sum().item())
+        if rejected:
+            print(f"[strict success] {rejected} env(s) passed the loose check but not the evaluation's; not saved.")
+        return done

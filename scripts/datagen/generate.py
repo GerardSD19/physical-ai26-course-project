@@ -66,13 +66,14 @@ from isaaclab.managers import DatasetExportMode, TerminationTermCfg
 from isaaclab_tasks.utils import parse_env_cfg
 from leisaac.enhance.managers import EnhanceDatasetExportMode, StreamingRecorderManager
 
-from simulator.datagen.state_machine.cup_stacking import CupStackingStateMachine
+from simulator.datagen.state_machine.cup_stacking import CupStackingStateMachine, CupStackingStrictStateMachine
 from simulator.datagen.state_machine.cutlery_arrangement import CutleryArrangementStateMachine
 from simulator.datagen.state_machine.toy_blocks_collection import ToyBlocksCollectionStateMachine
 
 # Maps gym task id → (StateMachineClass, device_type)
 TASK_REGISTRY = {
     "HCIS-CupStacking-SingleArm-v0": (CupStackingStateMachine, "keyboard"),
+    "HCIS-CupStacking-Wide-SingleArm-v0": (CupStackingStateMachine, "keyboard"),
     "HCIS-ToyBlocksCollection-SingleArm-v0": (ToyBlocksCollectionStateMachine, "keyboard"),
     "HCIS-CutleryArrangement-SingleArm-v0": (CutleryArrangementStateMachine, "keyboard"),
 }
@@ -272,6 +273,10 @@ def main():
             f"Task '{task_name}' is not registered in TASK_REGISTRY.\nAvailable tasks: {list(TASK_REGISTRY.keys())}"
         )
     SMClass, device = TASK_REGISTRY[task_name]
+    if os.environ.get("G1_STRICT_SUCCESS") == "1" and SMClass is CupStackingStateMachine:
+        # Group 1: save only episodes that the evaluation's success term would count.
+        SMClass = CupStackingStrictStateMachine
+        print("[group1] strict success filter on: |dx|,|dy| <= 2 cm and dz in [8, 10] cm")
 
     output_dir = os.path.dirname(args_cli.dataset_file)
     output_file_name = os.path.splitext(os.path.basename(args_cli.dataset_file))[0]
