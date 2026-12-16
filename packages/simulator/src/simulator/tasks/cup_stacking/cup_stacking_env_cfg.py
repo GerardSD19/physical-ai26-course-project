@@ -110,6 +110,12 @@ class CupStackingEnvCfg(SingleArmFrankaTaskEnvCfg):
     }
     reference_weights: dict[str, float] = {"name": 0.99, "color": 0.01}
     task_description_template: str = "pick up the {blue_cup} and place it on the {pink_cup}."
+    # Randomization ranges (offsets from each cup's init_state.pos, and RectLight ranges). Kept as fields
+    # so that variants such as CupStackingWideEnvCfg can change them without copying __post_init__.
+    blue_cup_pose_range: dict[str, tuple[float, float]] = {"x": (-0.05, 0.05), "y": (-0.05, 0.05), "z": (0.0, 0.0)}
+    pink_cup_pose_range: dict[str, tuple[float, float]] = {"x": (0.02, 0.05), "y": (0.02, 0.05), "z": (0.0, 0.0)}
+    light_intensity_range: tuple[float, float] = (4500.0, 5500.0)
+    light_color_temperature_range: tuple[float, float] = (5300.0, 5900.0)
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -156,16 +162,8 @@ class CupStackingEnvCfg(SingleArmFrankaTaskEnvCfg):
                 # Resample when the cups land closer than 11 cm (they would overlap).
                 randomize_objects_apart(
                     pose_ranges={
-                        "blue_cup": {
-                            "x": (-0.05, 0.05),
-                            "y": (-0.05, 0.05),
-                            "z": (0.0, 0.0),
-                        },
-                        "pink_cup": {
-                            "x": (0.02, 0.05),
-                            "y": (0.02, 0.05),
-                            "z": (0.0, 0.0),
-                        },
+                        "blue_cup": dict(self.blue_cup_pose_range),
+                        "pink_cup": dict(self.pink_cup_pose_range),
                     },
                     min_distance=0.11,
                 ),
@@ -173,10 +171,10 @@ class CupStackingEnvCfg(SingleArmFrankaTaskEnvCfg):
                 # should cover; the evaluation files use intensity 2500-8000 and 3000-6500 K.
                 randomize_light_conditions(
                     "rect_light",
-                    intensity_range=(4500.0, 5500.0),
+                    intensity_range=tuple(self.light_intensity_range),
                     color_variation=0.0,
                     textures=[],
-                    color_temperature_range=(5300.0, 5900.0),
+                    color_temperature_range=tuple(self.light_color_temperature_range),
                 ),
                 choose_object_reference_forms(self.reference_weights),
             ],
