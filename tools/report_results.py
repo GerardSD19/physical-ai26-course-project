@@ -12,6 +12,7 @@ Writes into <out>/figures/ and <out>/generated/:
   axis_table.tex           success inside / outside coverage for each axis separately
   results.json             the same numbers, machine readable
   positions_<label>.png    dataset start positions vs rollout runs (success / failure) per cup
+  positions_all.png        both cups and every checkpoint in one figure
   lighting_<label>.png     the same for the light (intensity, colour temperature)
   success_summary.png      success overall / inside coverage / outside coverage per checkpoint
   dataset_coverage.png     start positions of every dataset side by side
@@ -151,6 +152,38 @@ def plot_positions(res: dict, out: Path) -> None:
     plt.close(fig)
 
 
+def plot_positions_all(results: list[dict], out: Path) -> None:
+    """Both cups (rows) and every checkpoint (columns) in one figure."""
+    fig, axes = plt.subplots(2, len(results), figsize=(3.1 * len(results), 6.3), squeeze=False)
+    for col, res in enumerate(results):
+        starts = dataset_starts(Path(res["dataset"]))
+        for row, cup in enumerate(CUPS):
+            ax, (x0, x1, y0, y1) = axes[row][col], EVAL_AREA[cup]
+            ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, ls="--", lw=1, ec="k"))
+            for i in range(1, GRID):
+                ax.plot([x0 + i * (x1 - x0) / GRID] * 2, [y0, y1], color="0.85", lw=0.6, zorder=0)
+                ax.plot([x0, x1], [y0 + i * (y1 - y0) / GRID] * 2, color="0.85", lw=0.6, zorder=0)
+            pts = [s[f"object_position.{cup}"] for s in starts if s.get(f"object_position.{cup}")]
+            ax.scatter([p[0] for p in pts], [p[1] for p in pts], s=5, c="0.65", label="demonstrations")
+            for ok, marker, color, name in ((True, "o", "tab:green", "rollout success"), (False, "x", "tab:red", "rollout failure")):
+                rs = [r for r in res["_runs"] if r.succeeded == ok and cup in r.object_positions]
+                ax.scatter([r.object_positions[cup][0] for r in rs], [r.object_positions[cup][1] for r in rs],
+                           s=22, marker=marker, c=color, label=name)
+            ax.set_aspect("equal")
+            ax.set_xlim(x0 - 0.015, x1 + 0.015)
+            ax.set_ylim(y0 - 0.015, y1 + 0.015)
+            ax.tick_params(labelsize=7)
+            ax.set_ylabel(f"{cup.replace('_', ' ')}: y [m]" if col == 0 else "", fontsize=9)
+            ax.set_xlabel("x [m]" if row else "", fontsize=9)
+            if row == 0:
+                ax.set_title(f"{res['label']}: {res['successes']}/{res['runs']}", fontsize=10)
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncols=3, fontsize=9, frameon=False)
+    fig.tight_layout(rect=(0, 0.035, 1, 1))
+    fig.savefig(out, dpi=200)
+    plt.close(fig)
+
+
 def plot_lighting(res: dict, out: Path) -> None:
     starts = dataset_starts(Path(res["dataset"]))
     i0, i1, t0, t1 = EVAL_LIGHT
@@ -192,12 +225,13 @@ def plot_summary(results: list[dict], out: Path) -> None:
             errs[1].append(100 * (hi - p))
             texts.append(f"{k}/{n}")
         ax.bar(xs, ys, width * 0.95, yerr=errs, capsize=3, label=res["label"])
-        for x, y, t in zip(xs, ys, texts):
-            ax.text(x, y + 2, t, ha="center", fontsize=7)
+        for x, y, up, t in zip(xs, ys, errs[1], texts):
+            ax.text(x, y + up + 2, t if t != "0/0" else "no runs", ha="center", fontsize=7)
     ax.set_xticks(range(len(groups)), [g[0] for g in groups])
     ax.set_ylabel("success rate [%]")
-    ax.set_ylim(0, 110)
-    ax.legend(fontsize=8)
+    ax.set_ylim(0, 125)
+    ax.set_yticks(range(0, 101, 20))
+    ax.legend(fontsize=8, ncols=len(results), loc="upper center", frameon=False)
     ax.set_title("Rollout success (95% Wilson interval)")
     fig.tight_layout()
     fig.savefig(out, dpi=200)
@@ -294,6 +328,7 @@ def main() -> None:
     for res in results:
         plot_positions(res, figs / f"positions_{slug(res['label'])}.png")
         plot_lighting(res, figs / f"lighting_{slug(res['label'])}.png")
+    plot_positions_all(results, figs / "positions_all.png")
     plot_summary(results, figs / "success_summary.png")
     plot_dataset_coverage(results, figs / "dataset_coverage.png")
     if args.loss:
