@@ -66,7 +66,11 @@ from isaaclab.managers import DatasetExportMode, TerminationTermCfg
 from isaaclab_tasks.utils import parse_env_cfg
 from leisaac.enhance.managers import EnhanceDatasetExportMode, StreamingRecorderManager
 
-from simulator.datagen.state_machine.cup_stacking import CupStackingStateMachine, CupStackingStrictStateMachine
+from simulator.datagen.state_machine.cup_stacking import (
+    CupStackingReachStateMachine,
+    CupStackingStateMachine,
+    CupStackingStrictStateMachine,
+)
 from simulator.datagen.state_machine.cutlery_arrangement import CutleryArrangementStateMachine
 from simulator.datagen.state_machine.toy_blocks_collection import ToyBlocksCollectionStateMachine
 
@@ -273,7 +277,11 @@ def main():
             f"Task '{task_name}' is not registered in TASK_REGISTRY.\nAvailable tasks: {list(TASK_REGISTRY.keys())}"
         )
     SMClass, device = TASK_REGISTRY[task_name]
-    if os.environ.get("G1_STRICT_SUCCESS") == "1" and SMClass is CupStackingStateMachine:
+    if os.environ.get("G1_EXPERT") == "reach" and SMClass is CupStackingStateMachine:
+        # Group 1, iteration 3: expert that reaches its waypoints over the whole evaluation area (strict filter included).
+        SMClass = CupStackingReachStateMachine
+        print("[group1] reach expert on (strict success filter included)")
+    elif os.environ.get("G1_STRICT_SUCCESS") == "1" and SMClass is CupStackingStateMachine:
         # Group 1: save only episodes that the evaluation's success term would count.
         SMClass = CupStackingStrictStateMachine
         print("[group1] strict success filter on: |dx|,|dy| <= 2 cm and dz in [8, 10] cm")

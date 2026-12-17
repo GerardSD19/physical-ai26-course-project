@@ -437,3 +437,47 @@ class CupStackingStrictStateMachine(CupStackingStateMachine):
         if rejected:
             print(f"[strict success] {rejected} env(s) passed the loose check but not the evaluation's; not saved.")
         return done
+
+
+# ---------------------------------------------------------------------------
+# Group 1, iteration 3: expert that reaches its waypoints
+# ---------------------------------------------------------------------------
+# The base phases are too short for the arm to reach their waypoints, and the lag grows with the distance to
+# the blue cup: far from the robot the gripper closes about 2.5 cm too high and the cup slips, so the far-left
+# corner of the evaluation area yields no demonstration at all (tools/expert_map.py). Longer phases fix the
+# grasp but expose the release waypoint: 9 cm above the pink cup is the height for the blue cup, not for the
+# hand that holds it 8 cm higher, so an arm that gets there pushes one cup into the other.
+# Selected in scripts/datagen/generate.py with the environment variable G1_EXPERT=reach.
+_REACH_EVENTS_DT = (
+    160,  # Phase 0: Move above the blue cup
+    120,  # Phase 1: Approach down to the blue cup
+    40,  # Phase 2: Close gripper to grasp
+    80,  # Phase 3: Lift blue cup upward
+    150,  # Phase 4: Move blue cup above the pink cup
+    70,  # Phase 5: Lower to the release height
+    100,  # Phase 6: Open the gripper, hold still, then move up
+)
+_REACH_RELEASE_Z_OFFSET = _RELEASE_Z_OFFSET + _GRASP_Z_OFFSET + 0.005
+_REACH_RELEASE_HOLD_STEPS = 30
+_REACH_RETREAT_Z_OFFSET = 0.30
+
+
+class CupStackingReachStateMachine(CupStackingStrictStateMachine):
+    """Strict cup-stacking state machine with phases long enough for the whole evaluation area."""
+
+    MAX_STEPS: int = sum(_REACH_EVENTS_DT)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._events_dt = list(_REACH_EVENTS_DT)
+
+    def _phase_lower_to_release(self, pink_cup_pos_w, num_envs, device):
+        target_pos_w = pink_cup_pos_w.clone()
+        target_pos_w[:, 2] += _REACH_RELEASE_Z_OFFSET
+        return target_pos_w, _constant_gripper(num_envs, device, _GRIPPER_CLOSE)
+
+    def _phase_lift_away(self, pink_cup_pos_w, num_envs, device):
+        holding = self._step_count < _REACH_RELEASE_HOLD_STEPS
+        target_pos_w = pink_cup_pos_w.clone()
+        target_pos_w[:, 2] += _REACH_RELEASE_Z_OFFSET if holding else _REACH_RETREAT_Z_OFFSET
+        return target_pos_w, _constant_gripper(num_envs, device, _GRIPPER_OPEN)

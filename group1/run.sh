@@ -14,11 +14,12 @@
 #   pull-policy  host, general env   download the iteration's checkpoint from the Hub before rollout
 #   rollout   simulator (container)  evaluate the iteration's checkpoint on eval/cup_stacking_eval.py
 #   compare   host, general env      compare the iteration's rollout log with the dataset (or pass the log path)
-#   save      host, general env      copy the rollout log, store and Hub commit hashes to results/ (tracked by git)
+#   save      host, general env      copy the rollout log, store and Hub commit hashes to results/ (the store copy is git-ignored)
 #
 # Iterations:
 #   1  baseline: course default recording config (HCIS-CupStacking-SingleArm-v0)
 #   2  coverage: eval-wide recording config (HCIS-CupStacking-Wide-SingleArm-v0), see my_specs/README.md
+#   3  expert: same config as 2, recorded with the expert that also reaches the far corner (G1_EXPERT=reach)
 #
 # Tunables (environment variables): NUM_DEMOS, TELEOP_DEMOS, NUM_ENVS, ROLLOUT_ENVS, STEP_HZ, SEED, STEPS, BATCH, EVAL_ROUNDS, HEADLESS, POLICY.
 # HF_PRIVATE=1 (default) creates the Hub repositories as private; make them public before submitting the report.
@@ -34,9 +35,10 @@ shift 2
 : "${HF_USER:?export HF_USER=<your-huggingface-username> first (in every new shell, also inside the container)}"
 
 case "$it" in
-  1) TASK=HCIS-CupStacking-SingleArm-v0;      DEFAULT_DEMOS=120 ;;
-  2) TASK=HCIS-CupStacking-Wide-SingleArm-v0; DEFAULT_DEMOS=280 ;;
-  *) echo "unknown iteration $it (use 1 or 2)" >&2; exit 2 ;;
+  1) TASK=HCIS-CupStacking-SingleArm-v0;      DEFAULT_DEMOS=280 ;;
+  2) TASK=HCIS-CupStacking-Wide-SingleArm-v0; DEFAULT_DEMOS=400 ;;
+  3) TASK=HCIS-CupStacking-Wide-SingleArm-v0; DEFAULT_DEMOS=236; export G1_EXPERT=${G1_EXPERT:-reach} ;;
+  *) echo "unknown iteration $it (use 1, 2 or 3)" >&2; exit 2 ;;
 esac
 
 POLICY=${POLICY:-act}
@@ -47,7 +49,7 @@ POLICY_REPO=${HF_USER}/g1-cupstack-${POLICY}-it${it}
 SPECS=(my_specs/object_pose.ttl my_specs/image_augmentation.ttl my_specs/object_property.ttl)
 
 NUM_DEMOS=${NUM_DEMOS:-$DEFAULT_DEMOS}      # attempts; only successes are saved
-NUM_ENVS=${NUM_ENVS:-1}
+NUM_ENVS=${NUM_ENVS:-1}                       # keep 1: several environments per process degrade the images
 STEP_HZ=${STEP_HZ:-60}                      # wall-clock pacing only; recorded frames are 60 fps regardless
 export G1_STRICT_SUCCESS=${G1_STRICT_SUCCESS:-1}
 SEED=${SEED:-$((1000 + it))}                # fixed per iteration so recording is reproducible
