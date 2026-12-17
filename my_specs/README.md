@@ -36,4 +36,15 @@ and runs the real verifier on them with these specs (5 random datasets per size)
 - With the wide ranges, about **200 successful episodes** meet every spec. Cells next to the other cup
   (blue cup right edge, pink cup left edge) fill slowest, because the cups must start at least 11 cm apart.
 - This assumes the state machine succeeds equally often everywhere. If it fails more in some cells,
-  `verify` shows them and we top them up with `--resume`.
+  `verify` shows them.
+
+## Measured result
+
+| Dataset | Episodes | Blue cup cells | Pink cup cells | Light bins | Phrases (≥ 20) |
+|---|---|---|---|---|---|
+| iteration 1 (default) | 224 | 6/16 | 3/16 | 2/9 | 2/4 |
+| iteration 2 (wide) | 229 | 14/16 | 16/16 | 9/9 | 4/4 |
+| iteration 3 (wide, corrected expert) | 232 | 16/16 | 16/16 | 9/9 | 4/4 |
+
+The assumption above was wrong: the course's state machine almost never succeeds in the two far-left blue-cup cells (0 of 61
+attempts with `tools/expert_map.py`; 0 and 2 saved episodes in iteration 2), so more attempts would hardly fill them. We corrected the state machine instead (iteration 3).

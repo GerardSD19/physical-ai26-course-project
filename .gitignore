@@ -38,6 +38,7 @@ datasets/*
 
 # Verification stores (scripts/store.py), one per dataset
 stores/*
+results/stores/
 
 # Private external task files
 private_tasks/*
